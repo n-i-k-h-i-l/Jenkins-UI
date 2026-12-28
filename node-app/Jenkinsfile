@@ -19,7 +19,17 @@ pipeline {
     stages {
         stage('Environment Check') {
             steps {
+                script {
+                    def shortSha = env.GIT_COMMIT
+                        ? env.GIT_COMMIT.take(7)
+                        : (fileExists('.git') ? sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim() : '')
+                    def tagVersion = env.TAG_NAME ? env.TAG_NAME.replaceFirst(/^v/, '') : ''
+                    env.APP_VERSION = tagVersion ?: (shortSha ? "1.0.${env.BUILD_NUMBER}-g${shortSha}" : "1.0.${env.BUILD_NUMBER}")
+                    currentBuild.displayName = "#${env.BUILD_NUMBER} (${env.APP_VERSION})"
+                    currentBuild.description = "Version: ${env.APP_VERSION}"
+                }
                 sh '''
+                    echo "Version: ${APP_VERSION}"
                     node --version
                     npm --version
                 '''
@@ -48,6 +58,7 @@ pipeline {
                     sh '''
                         rm -rf dist
                         mkdir -p dist
+                        npm version --no-git-tag-version --allow-same-version "${APP_VERSION}"
                         npm pack --pack-destination dist
                         ls -lh dist
                     '''

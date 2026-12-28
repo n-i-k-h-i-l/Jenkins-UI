@@ -8,13 +8,22 @@ pipeline {
 
     environment {
         APP_PORT = '8081'
-        JAR_NAME = 'hello-world-api.jar'
     }
 
     stages {
         stage('Environment Check') {
             steps {
+                script {
+                    def shortSha = env.GIT_COMMIT
+                        ? env.GIT_COMMIT.take(7)
+                        : (fileExists('.git') ? sh(script: 'git rev-parse --short HEAD', returnStdout: true).trim() : '')
+                    env.APP_VERSION = env.TAG_NAME ?: (shortSha ? "1.0.${env.BUILD_NUMBER}-g${shortSha}" : "1.0.${env.BUILD_NUMBER}")
+                    env.JAR_NAME = "hello-world-api-${env.APP_VERSION}.jar"
+                    currentBuild.displayName = "#${env.BUILD_NUMBER} (${env.APP_VERSION})"
+                    currentBuild.description = "Artifact: ${env.JAR_NAME}"
+                }
                 sh '''
+                    echo "Version: ${APP_VERSION}"
                     java -version
                     javac -version
                 '''
@@ -84,7 +93,7 @@ pipeline {
 
     post {
         success {
-            archiveArtifacts artifacts: 'app/build/hello-world-api.jar', fingerprint: true
+            archiveArtifacts artifacts: "app/build/${JAR_NAME}", fingerprint: true
             echo "Pipeline succeeded! Archived app/build/${JAR_NAME}."
         }
         failure {

@@ -85,7 +85,7 @@ The Java REST API (`app/src/HelloWorldServer.java`) runs on default port **`8081
 3. Enter your repository URL and set **Script Path** to `app/Jenkinsfile`.
 4. Click **Save**, then **Build Now**.
 
-The pipeline runs **Environment Check → Build → Test → Package → Smoke Test** and archives `app/build/hello-world-api.jar`.
+The pipeline runs **Environment Check → Build → Test → Package → Smoke Test**, stamps the build display name with the version (`1.0.<build>-g<sha>` or Git tag), and archives `app/build/hello-world-api-<version>.jar`.
 
 ### Run & Verify the Java API Locally (Optional)
 

@@ -11,7 +11,7 @@ A lightweight local Jenkins setup (`jenkins/jenkins:lts-jdk21`) paired with two 
 ```text
 .
 ├── docker-compose.yml                 # Local Jenkins LTS (JDK 21) + Docker socket mount
-├── Dockerfile.jenkins                 # Jenkins LTS (JDK 21) image with Docker CLI included
+├── Dockerfile.jenkins                 # Jenkins LTS (JDK 21) image with Docker CLI and kubectl
 ├── README.md                          # Setup, UI tips, and pipeline steps
 ├── app/
 │   ├── Dockerfile                     # Container image for the Java 21 REST API
@@ -21,6 +21,7 @@ A lightweight local Jenkins setup (`jenkins/jenkins:lts-jdk21`) paired with two 
 ├── angular-app/
 │   ├── Dockerfile                     # Nginx image for the Angular production build
 │   ├── Jenkinsfile                    # Angular test, build, archive, and Docker pipeline
+│   ├── k8s/                           # Kubernetes Deployment and LoadBalancer Service
 │   ├── package.json                   # Angular CLI scripts and dependencies
 │   └── src/app/                       # Angular Hello World UI and component test
 └── node-app/
@@ -190,7 +191,17 @@ Open [http://localhost:4200](http://localhost:4200) to view the app.
 
 ### Run in Jenkins
 
-Create a Pipeline job using **Pipeline script from SCM** and set the script path to `angular-app/Jenkinsfile`. It runs **Install → Test → Build → Docker Build → Docker Push** and archives the production static files. Docker Hub push uses the same optional parameter and `dockerhub-creds` Jenkins credential as the other pipelines.
+Create a Pipeline job using **Pipeline script from SCM** and set the script path to `angular-app/Jenkinsfile`. It runs **Install → Test → Build → Docker Build → Docker Push** and archives the production static files. Docker Hub push uses the `dockerhub-creds` Jenkins credential.
+
+### Deploy to Kubernetes
+
+The local Jenkins image includes `kubectl`. Rebuild/restart it with `docker compose up -d --build`. The default kubectl version is v1.35.0; if your cluster version differs, choose a client within one minor release and rebuild with `KUBECTL_VERSION=v1.xx.y docker compose up -d --build`.
+
+1. In Jenkins, add a **Secret file** credential containing a kubeconfig and set its ID to `kubeconfig`. Configure its API server address so it is reachable from inside the Jenkins container. The kubeconfig user needs permission to manage deployments, services, namespaces, and secrets.
+2. Make sure the Docker Hub repository can be pulled by the cluster. When deployment is enabled, the pipeline pushes the image regardless of the `PUSH_TO_DOCKER_HUB` setting and creates/updates a Kubernetes pull secret using `dockerhub-creds`.
+3. Run the Angular pipeline with **Deploy to Kubernetes** enabled. It deploys the app and a `LoadBalancer` Service into the `default` namespace.
+
+Check the service address with `kubectl get service hello-world-angular --namespace default`. For local access, port-forward with `kubectl port-forward service/hello-world-angular 8080:80 --namespace default` and open [http://localhost:8080](http://localhost:8080).
 
 ## 7. Configure Docker Hub Push
 
@@ -203,7 +214,7 @@ The Java, Node.js, and Angular Jenkinsfiles include **Docker Build** and **Docke
    - **Password:** your Docker Hub Personal Access Token
    - **ID:** `dockerhub-creds`
 4. Click **Create**.
-5. Run your pipeline (**Build Now** or **Build with Parameters**; uncheck `PUSH_TO_DOCKER_HUB` if you only want a local `docker build` without pushing).
+5. Run your pipeline (**Build Now** or **Build with Parameters**). For Angular deployments, the image must be pushed even if `PUSH_TO_DOCKER_HUB` is unchecked.
 
 ---
 

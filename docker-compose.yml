@@ -3,6 +3,8 @@ services:
     build:
       context: .
       dockerfile: Dockerfile.jenkins
+      args:
+        KUBECTL_VERSION: ${KUBECTL_VERSION:-v1.35.0}
     container_name: jenkins-poc
     restart: unless-stopped
     ports:

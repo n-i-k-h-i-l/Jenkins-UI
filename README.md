@@ -9,13 +9,16 @@ A lightweight local Jenkins setup (`jenkins/jenkins:lts-jdk21`) paired with two 
 
 ```text
 .
-├── docker-compose.yml                 # Local Jenkins LTS (JDK 21) container definition
+├── docker-compose.yml                 # Local Jenkins LTS (JDK 21) + Docker socket mount
+├── Dockerfile.jenkins                 # Jenkins LTS (JDK 21) image with Docker CLI included
 ├── README.md                          # Setup, UI tips, and pipeline steps
 ├── app/
+│   ├── Dockerfile                     # Container image for the Java 21 REST API
 │   ├── Jenkinsfile                    # Declarative CI/CD pipeline for the Java 21 API
 │   ├── src/HelloWorldServer.java      # Zero-dependency Java 21 REST API server (port 8081)
 │   └── test/HelloWorldServerTest.java # Self-contained Java HTTP integration tests
 └── node-app/
+    ├── Dockerfile                     # Container image for the Node.js REST API
     ├── Jenkinsfile                    # Declarative CI/CD pipeline for the Node.js API
     ├── package.json                   # Node.js scripts (start, test, lint)
     ├── src/server.js                  # Zero-dependency Node.js REST API server (port 8082)
@@ -26,11 +29,13 @@ A lightweight local Jenkins setup (`jenkins/jenkins:lts-jdk21`) paired with two 
 
 ## 1. Start Jenkins Locally
 
-From the project root, start the Jenkins container in the background:
+From the project root, build and start the Jenkins container in the background (uses `Dockerfile.jenkins` to bundle the `docker` CLI alongside `jenkins/jenkins:lts-jdk21`):
 
 ```bash
-docker compose up -d
+docker compose up -d --build
 ```
+
+> **Linux note:** `docker-compose.yml` uses `group_add: ["0"]` for `/var/run/docker.sock` on macOS Docker Desktop. On Linux, replace `"0"` with your host `docker` group ID (`stat -c '%g' /var/run/docker.sock`).
 
 Optional check to confirm `jenkins-poc` is running:
 
@@ -159,7 +164,22 @@ curl http://localhost:8082/health
 
 ---
 
-## 6. Stop or Reset Jenkins
+## 6. Configure Docker Hub Push
+
+Both `app/Jenkinsfile` and `node-app/Jenkinsfile` include **Docker Build** and **Docker Push** stages that tag and push `<dockerhub-user>/<image>:<APP_VERSION>` and `:latest`.
+
+1. On Docker Hub, go to **Account Settings → Personal access tokens** and create a token with **Read & Write** permissions.
+2. In Jenkins, go to **Manage Jenkins → Credentials → System → Global credentials → Add Credentials**.
+3. Choose **Username with password**:
+   - **Username:** your Docker Hub username
+   - **Password:** your Docker Hub Personal Access Token
+   - **ID:** `dockerhub-creds`
+4. Click **Create**.
+5. Run your pipeline (**Build Now** or **Build with Parameters**; uncheck `PUSH_TO_DOCKER_HUB` if you only want a local `docker build` without pushing).
+
+---
+
+## 7. Stop or Reset Jenkins
 
 Stop the container (keeps `jenkins_home` volume and jobs/plugins):
 

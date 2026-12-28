@@ -1,0 +1,4 @@
+FROM jenkins/jenkins:lts-jdk21
+
+# Copy the standalone Docker CLI binary so Jenkins pipelines can talk to the host Docker socket
+COPY --from=docker:cli /usr/local/bin/docker /usr/local/bin/docker

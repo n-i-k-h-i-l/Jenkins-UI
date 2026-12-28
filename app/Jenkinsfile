@@ -6,8 +6,18 @@ pipeline {
         buildDiscarder(logRotator(numToKeepStr: '10'))
     }
 
+    parameters {
+        booleanParam(
+            name: 'PUSH_TO_DOCKER_HUB',
+            defaultValue: true,
+            description: 'Tag and push the Docker image to Docker Hub using Jenkins credential dockerhub-creds'
+        )
+    }
+
     environment {
         APP_PORT = '8081'
+        IMAGE_NAME = 'hello-world-java-api'
+        DOCKERHUB_CREDS_ID = 'dockerhub-creds'
     }
 
     stages {
@@ -85,6 +95,36 @@ pipeline {
                         echo "GET /?name=Jenkins ->"
                         curl -fsS "http://127.0.0.1:${APP_PORT}/?name=Jenkins"
                         echo ""
+                    '''
+                }
+            }
+        }
+
+        stage('Docker Build') {
+            steps {
+                dir('app') {
+                    sh 'docker build --build-arg "JAR_FILE=build/${JAR_NAME}" -t "${IMAGE_NAME}:${APP_VERSION}" .'
+                }
+            }
+        }
+
+        stage('Docker Push') {
+            when {
+                expression { params.PUSH_TO_DOCKER_HUB }
+            }
+            steps {
+                withCredentials([usernamePassword(
+                    credentialsId: env.DOCKERHUB_CREDS_ID,
+                    usernameVariable: 'DOCKER_USER',
+                    passwordVariable: 'DOCKER_PASS'
+                )]) {
+                    sh '''
+                        trap 'docker logout >/dev/null 2>&1 || true' EXIT
+                        printf '%s\n' "$DOCKER_PASS" | docker login -u "$DOCKER_USER" --password-stdin
+                        docker tag "${IMAGE_NAME}:${APP_VERSION}" "${DOCKER_USER}/${IMAGE_NAME}:${APP_VERSION}"
+                        docker tag "${IMAGE_NAME}:${APP_VERSION}" "${DOCKER_USER}/${IMAGE_NAME}:latest"
+                        docker push "${DOCKER_USER}/${IMAGE_NAME}:${APP_VERSION}"
+                        docker push "${DOCKER_USER}/${IMAGE_NAME}:latest"
                     '''
                 }
             }

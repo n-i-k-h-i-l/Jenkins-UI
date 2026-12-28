@@ -1,0 +1,94 @@
+pipeline {
+    agent any
+
+    // Requires the Jenkins "NodeJS" plugin and a NodeJS tool named "NodeJS-22"
+    // configured under Manage Jenkins -> Tools -> NodeJS installations.
+    tools {
+        nodejs 'NodeJS-22'
+    }
+
+    options {
+        timestamps()
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+    }
+
+    environment {
+        APP_PORT = '8082'
+    }
+
+    stages {
+        stage('Environment Check') {
+            steps {
+                sh '''
+                    node --version
+                    npm --version
+                '''
+            }
+        }
+
+        stage('Syntax Check') {
+            steps {
+                dir('node-app') {
+                    sh 'npm run lint'
+                }
+            }
+        }
+
+        stage('Test') {
+            steps {
+                dir('node-app') {
+                    sh 'npm test'
+                }
+            }
+        }
+
+        stage('Package') {
+            steps {
+                dir('node-app') {
+                    sh '''
+                        rm -rf dist
+                        mkdir -p dist
+                        npm pack --pack-destination dist
+                        ls -lh dist
+                    '''
+                }
+            }
+        }
+
+        stage('Smoke Test') {
+            steps {
+                dir('node-app') {
+                    sh '''
+                        node src/server.js "${APP_PORT}" > dist/server.log 2>&1 &
+                        SERVER_PID=$!
+                        trap 'kill "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true' EXIT
+
+                        for i in $(seq 1 20); do
+                            if curl -fsS "http://127.0.0.1:${APP_PORT}/health" >/dev/null 2>&1; then
+                                break
+                            fi
+                            sleep 0.25
+                        done
+
+                        echo "GET /health ->"
+                        curl -fsS "http://127.0.0.1:${APP_PORT}/health"
+                        echo ""
+                        echo "GET /?name=Jenkins ->"
+                        curl -fsS "http://127.0.0.1:${APP_PORT}/?name=Jenkins"
+                        echo ""
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            archiveArtifacts artifacts: 'node-app/dist/*.tgz', fingerprint: true
+            echo 'Node.js pipeline succeeded! Archived node-app/dist/*.tgz.'
+        }
+        failure {
+            echo 'Node.js pipeline failed. Check stage logs above.'
+        }
+    }
+}

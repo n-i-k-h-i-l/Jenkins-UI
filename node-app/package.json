@@ -1,0 +1,15 @@
+{
+  "name": "hello-world-node-api",
+  "version": "1.0.0",
+  "description": "Zero-dependency Node.js Hello World REST API for Jenkins CI/CD POC",
+  "type": "module",
+  "main": "src/server.js",
+  "scripts": {
+    "start": "node src/server.js",
+    "test": "node --test test/server.test.js",
+    "lint": "node --check src/server.js test/server.test.js"
+  },
+  "engines": {
+    "node": ">=20.0.0"
+  }
+}

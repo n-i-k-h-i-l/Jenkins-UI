@@ -1,0 +1,174 @@
+# Local Jenkins POC & Hello World REST APIs
+
+A lightweight local Jenkins setup (`jenkins/jenkins:lts-jdk21`) paired with two zero-dependency Hello World REST APIs and declarative CI/CD pipelines:
+
+- **Java 21 REST API** (`app/` + `app/Jenkinsfile`) — runs directly on the JDK 21 bundled inside `jenkins/jenkins:lts-jdk21` with zero extra plugins or build tools.
+- **Node.js REST API** (`node-app/` + `node-app/Jenkinsfile`) — uses built-in `node:http` and `node:test` (zero `node_modules`), configured via the Jenkins **NodeJS** plugin.
+
+## Project Structure
+
+```text
+.
+├── docker-compose.yml                 # Local Jenkins LTS (JDK 21) container definition
+├── README.md                          # Setup, UI tips, and pipeline steps
+├── app/
+│   ├── Jenkinsfile                    # Declarative CI/CD pipeline for the Java 21 API
+│   ├── src/HelloWorldServer.java      # Zero-dependency Java 21 REST API server (port 8081)
+│   └── test/HelloWorldServerTest.java # Self-contained Java HTTP integration tests
+└── node-app/
+    ├── Jenkinsfile                    # Declarative CI/CD pipeline for the Node.js API
+    ├── package.json                   # Node.js scripts (start, test, lint)
+    ├── src/server.js                  # Zero-dependency Node.js REST API server (port 8082)
+    └── test/server.test.js            # Built-in node:test HTTP integration tests
+```
+
+---
+
+## 1. Start Jenkins Locally
+
+From the project root, start the Jenkins container in the background:
+
+```bash
+docker compose up -d
+```
+
+Optional check to confirm `jenkins-poc` is running:
+
+```bash
+docker compose ps
+```
+
+---
+
+## 2. Unlock & Open the UI
+
+1. Print the generated initial admin password:
+
+   ```bash
+   docker exec jenkins-poc cat /var/jenkins_home/secrets/initialAdminPassword
+   ```
+
+2. Open [http://localhost:8080](http://localhost:8080) in your browser.
+3. Paste the initial admin password, click **Install suggested plugins**, and create your first admin user.
+
+---
+
+## 3. UI & Pipeline View Tips for a POC
+
+- **Stick to the built-in UI + Pipeline Graph View:** If you want a cleaner stage graph, install the **Pipeline Graph View** plugin inside the native UI (**Manage Jenkins → Plugins → Available plugins**) rather than relying on Blue Ocean, which has been deprecated since July 2026.
+- **Create your POC job directly in the UI:** Go to **New Item → Pipeline**, name your job, and paste the declarative Jenkinsfile into **Pipeline script** (no Git repo required for the very first smoke test).
+
+---
+
+## 4. Run the Java 21 Hello World REST API Pipeline
+
+The Java REST API (`app/src/HelloWorldServer.java`) runs on default port **`8081`** and exposes `GET /`, `GET /hello?name=Jenkins`, and `GET /health`.
+
+### Option A: Using the Jenkins UI (No Git Repo Required)
+
+1. In Jenkins, go to **New Item → Pipeline**, name it `hello-world-java-api`, and click **OK**.
+2. Copy `app/` into the Jenkins job workspace inside the container:
+
+   ```bash
+   docker exec jenkins-poc mkdir -p /var/jenkins_home/workspace/hello-world-java-api
+   docker cp app jenkins-poc:/var/jenkins_home/workspace/hello-world-java-api/
+   docker exec -u root jenkins-poc chown -R jenkins:jenkins /var/jenkins_home/workspace/hello-world-java-api
+   ```
+
+3. Under **Pipeline → Definition**, keep **Pipeline script**, paste the contents of `app/Jenkinsfile` from this repo, and click **Save**.
+4. Click **Build Now**.
+
+### Option B: Using Git (`Pipeline script from SCM`)
+
+1. Go to **New Item → Pipeline** and name your job (for example, `hello-world-java-api`).
+2. Under **Pipeline → Definition**, select **Pipeline script from SCM → Git**.
+3. Enter your repository URL and set **Script Path** to `app/Jenkinsfile`.
+4. Click **Save**, then **Build Now**.
+
+The pipeline runs **Environment Check → Build → Test → Package → Smoke Test** and archives `app/build/hello-world-api.jar`.
+
+### Run & Verify the Java API Locally (Optional)
+
+```bash
+mkdir -p build/classes
+javac --release 21 -d build/classes app/src/HelloWorldServer.java
+java -cp build/classes HelloWorldServer 8081
+```
+
+Test endpoints in another terminal:
+
+```bash
+curl http://localhost:8081/
+curl "http://localhost:8081/hello?name=Jenkins"
+curl http://localhost:8081/health
+```
+
+---
+
+## 5. Run the Node.js Hello World REST API Pipeline
+
+The Node.js REST API (`node-app/src/server.js`) runs on default port **`8082`** and exposes `GET /`, `GET /hello?name=Jenkins`, and `GET /health`.
+
+### Step 1: Enable NodeJS in Jenkins
+
+Because `jenkins/jenkins:lts-jdk21` does not preinstall Node.js:
+
+1. Go to **Manage Jenkins → Plugins → Available plugins**, search for **NodeJS**, and install it.
+2. Go to **Manage Jenkins → Tools → NodeJS installations → Add NodeJS**.
+3. Set **Name** to `NodeJS-22`, check **Install automatically**, select a Node 22.x release, and click **Save**.
+
+### Step 2 (Option A): Using the Jenkins UI (No Git Repo Required)
+
+1. In Jenkins, go to **New Item → Pipeline**, name it `hello-world-node-api`, and click **OK**.
+2. Copy `node-app/` into the Jenkins job workspace inside the container:
+
+   ```bash
+   docker exec jenkins-poc mkdir -p /var/jenkins_home/workspace/hello-world-node-api
+   docker cp node-app jenkins-poc:/var/jenkins_home/workspace/hello-world-node-api/
+   docker exec -u root jenkins-poc chown -R jenkins:jenkins /var/jenkins_home/workspace/hello-world-node-api
+   ```
+
+3. Under **Pipeline → Definition**, keep **Pipeline script**, paste the contents of `node-app/Jenkinsfile` from this repo, and click **Save**.
+4. Click **Build Now**.
+
+### Step 2 (Option B): Using Git (`Pipeline script from SCM`)
+
+1. Go to **New Item → Pipeline** and name your job (for example, `hello-world-node-api`).
+2. Under **Pipeline → Definition**, select **Pipeline script from SCM → Git**.
+3. Enter your repository URL and set **Script Path** to `node-app/Jenkinsfile`.
+4. Click **Save**, then **Build Now**.
+
+The pipeline runs **Environment Check → Syntax Check (`npm run lint`) → Test (`npm test`) → Package (`npm pack`) → Smoke Test** and archives `node-app/dist/*.tgz`.
+
+### Run & Verify the Node.js API Locally (Optional)
+
+```bash
+cd node-app
+npm run lint
+npm test
+npm start
+```
+
+Test endpoints in another terminal:
+
+```bash
+curl http://localhost:8082/
+curl "http://localhost:8082/hello?name=Jenkins"
+curl http://localhost:8082/health
+```
+
+---
+
+## 6. Stop or Reset Jenkins
+
+Stop the container (keeps `jenkins_home` volume and jobs/plugins):
+
+```bash
+docker compose down
+```
+
+Tear down when finished: `docker compose down -v` removes the container and the `jenkins_home` volume.
+
+```bash
+docker compose down -v
+```

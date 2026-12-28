@@ -1,0 +1,94 @@
+pipeline {
+    agent any
+
+    options {
+        timestamps()
+        buildDiscarder(logRotator(numToKeepStr: '10'))
+    }
+
+    environment {
+        APP_PORT = '8081'
+        JAR_NAME = 'hello-world-api.jar'
+    }
+
+    stages {
+        stage('Environment Check') {
+            steps {
+                sh '''
+                    java -version
+                    javac -version
+                '''
+            }
+        }
+
+        stage('Build') {
+            steps {
+                dir('app') {
+                    sh '''
+                        rm -rf build
+                        mkdir -p build/classes build/test-classes
+                        javac --release 21 -d build/classes src/HelloWorldServer.java
+                    '''
+                }
+            }
+        }
+
+        stage('Test') {
+            steps {
+                dir('app') {
+                    sh '''
+                        javac --release 21 -cp build/classes -d build/test-classes test/HelloWorldServerTest.java
+                        java -cp build/classes:build/test-classes HelloWorldServerTest
+                    '''
+                }
+            }
+        }
+
+        stage('Package') {
+            steps {
+                dir('app') {
+                    sh '''
+                        jar --create --file "build/${JAR_NAME}" --main-class HelloWorldServer -C build/classes .
+                        ls -lh "build/${JAR_NAME}"
+                    '''
+                }
+            }
+        }
+
+        stage('Smoke Test') {
+            steps {
+                dir('app') {
+                    sh '''
+                        java -jar "build/${JAR_NAME}" "${APP_PORT}" > build/server.log 2>&1 &
+                        SERVER_PID=$!
+                        trap 'kill "$SERVER_PID" 2>/dev/null || true; wait "$SERVER_PID" 2>/dev/null || true' EXIT
+
+                        for i in $(seq 1 20); do
+                            if curl -fsS "http://127.0.0.1:${APP_PORT}/health" >/dev/null 2>&1; then
+                                break
+                            fi
+                            sleep 0.25
+                        done
+
+                        echo "GET /health ->"
+                        curl -fsS "http://127.0.0.1:${APP_PORT}/health"
+                        echo ""
+                        echo "GET /?name=Jenkins ->"
+                        curl -fsS "http://127.0.0.1:${APP_PORT}/?name=Jenkins"
+                        echo ""
+                    '''
+                }
+            }
+        }
+    }
+
+    post {
+        success {
+            archiveArtifacts artifacts: 'app/build/hello-world-api.jar', fingerprint: true
+            echo "Pipeline succeeded! Archived app/build/${JAR_NAME}."
+        }
+        failure {
+            echo 'Pipeline failed. Check stage logs above.'
+        }
+    }
+}

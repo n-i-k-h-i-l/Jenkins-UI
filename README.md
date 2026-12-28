@@ -1,9 +1,10 @@
-# Local Jenkins POC & Hello World REST APIs
+# Local Jenkins POC & Hello World Apps
 
-A lightweight local Jenkins setup (`jenkins/jenkins:lts-jdk21`) paired with two zero-dependency Hello World REST APIs and declarative CI/CD pipelines:
+A lightweight local Jenkins setup (`jenkins/jenkins:lts-jdk21`) paired with two Hello World REST APIs, an Angular single-page app, and declarative CI/CD pipelines:
 
 - **Java 21 REST API** (`app/` + `app/Jenkinsfile`) — runs directly on the JDK 21 bundled inside `jenkins/jenkins:lts-jdk21` with zero extra plugins or build tools.
 - **Node.js REST API** (`node-app/` + `node-app/Jenkinsfile`) — uses built-in `node:http` and `node:test` (zero `node_modules`), configured via the Jenkins **NodeJS** plugin.
+- **Angular Hello World app** (`angular-app/` + `angular-app/Jenkinsfile`) — builds a static single-page app, served from an Nginx Docker image; uses the Jenkins **NodeJS** plugin.
 
 ## Project Structure
 
@@ -17,6 +18,11 @@ A lightweight local Jenkins setup (`jenkins/jenkins:lts-jdk21`) paired with two 
 │   ├── Jenkinsfile                    # Declarative CI/CD pipeline for the Java 21 API
 │   ├── src/HelloWorldServer.java      # Zero-dependency Java 21 REST API server (port 8081)
 │   └── test/HelloWorldServerTest.java # Self-contained Java HTTP integration tests
+├── angular-app/
+│   ├── Dockerfile                     # Nginx image for the Angular production build
+│   ├── Jenkinsfile                    # Angular test, build, archive, and Docker pipeline
+│   ├── package.json                   # Angular CLI scripts and dependencies
+│   └── src/app/                       # Angular Hello World UI and component test
 └── node-app/
     ├── Dockerfile                     # Container image for the Node.js REST API
     ├── Jenkinsfile                    # Declarative CI/CD pipeline for the Node.js API
@@ -120,7 +126,7 @@ Because `jenkins/jenkins:lts-jdk21` does not preinstall Node.js:
 
 1. Go to **Manage Jenkins → Plugins → Available plugins**, search for **NodeJS**, and install it.
 2. Go to **Manage Jenkins → Tools → NodeJS installations → Add NodeJS**.
-3. Set **Name** to `NodeJS-22`, check **Install automatically**, select a Node 22.x release, and click **Save**.
+3. Set **Name** to `NodeJS-22`, check **Install automatically**, select Node.js 22.22.3 or newer in the 22.x line, and click **Save**.
 
 ### Step 2 (Option A): Using the Jenkins UI (No Git Repo Required)
 
@@ -164,9 +170,31 @@ curl http://localhost:8082/health
 
 ---
 
-## 6. Configure Docker Hub Push
+## 6. Run the Angular Hello World Pipeline
 
-Both `app/Jenkinsfile` and `node-app/Jenkinsfile` include **Docker Build** and **Docker Push** stages that tag and push `<dockerhub-user>/<image>:<APP_VERSION>` and `:latest`.
+The Angular application (`angular-app/`) displays a Hello World page and builds to static files under `dist/angular-app/browser/`.
+
+The NodeJS Jenkins tool configured for the Node.js pipeline (`NodeJS-22`) can also be used for Angular.
+
+### Run and test locally
+
+```bash
+cd angular-app
+npm ci
+npm test -- --watch=false
+npm run build -- --configuration production
+npm start
+```
+
+Open [http://localhost:4200](http://localhost:4200) to view the app.
+
+### Run in Jenkins
+
+Create a Pipeline job using **Pipeline script from SCM** and set the script path to `angular-app/Jenkinsfile`. It runs **Install → Test → Build → Docker Build → Docker Push** and archives the production static files. Docker Hub push uses the same optional parameter and `dockerhub-creds` Jenkins credential as the other pipelines.
+
+## 7. Configure Docker Hub Push
+
+The Java, Node.js, and Angular Jenkinsfiles include **Docker Build** and **Docker Push** stages that tag and push `<dockerhub-user>/<image>:<APP_VERSION>` and `:latest`.
 
 1. On Docker Hub, go to **Account Settings → Personal access tokens** and create a token with **Read & Write** permissions.
 2. In Jenkins, go to **Manage Jenkins → Credentials → System → Global credentials → Add Credentials**.
@@ -179,7 +207,7 @@ Both `app/Jenkinsfile` and `node-app/Jenkinsfile` include **Docker Build** and *
 
 ---
 
-## 7. Stop or Reset Jenkins
+## 8. Stop or Reset Jenkins
 
 Stop the container (keeps `jenkins_home` volume and jobs/plugins):
 
